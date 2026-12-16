@@ -6,7 +6,12 @@ set -e
 #---- mounting ----
 install_partisi_boot_mounti () {
 mkdir -p /mnt/boot &&
-mount -o uid=0,gid=0,fmask=0077,dmask=0077 "$boot" /mnt/boot
+if [[ -n "$boot" ]]; then
+    mount -o uid=0,gid=0,fmask=0077,dmask=0077 "$boot" /mnt/boot
+fi
+if [[ -n "$bios_boot" ]]; then
+    mount -o uid=0,gid=0,fmask=0077,dmask=0077 "$bios_boot" /mnt/boot
+fi
 clear
 echo "Partitioning Successfully"
 
@@ -47,7 +52,13 @@ clear
 }
 
 install_partisi_boot_format () {
-mkfs.vfat -F32 -n BOOT "$boot"
+if [[ -n "$boot" ]]; then
+    mkfs.vfat -F32 -n BOOT "$boot"
+fi
+if [[ -n "$bios_boot" ]]; then
+    mkfs.vfat -F32 -n BOOT "$bios_boot"
+fi
+
 
 clear
 }
