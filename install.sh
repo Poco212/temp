@@ -3,9 +3,6 @@
 
 set -e
 
-
-
-
 install_lotim_loca () {
     clear
     install_show_header
@@ -94,14 +91,14 @@ install_lotim_loca () {
         ["ZA"]="en_ZA.UTF-8"
     )
 
-    local countries=()
-    local country
-    local selected=0
-    local total
-    local key
-    local start
-    local end
-    local visible=12
+    countries=()
+    country
+    selected=0
+    total
+    key
+    start
+    end
+    visible=12
     local i
 
     mapfile -t countries < <(
@@ -187,7 +184,9 @@ install_lotim_loca () {
                     "")
                         # ESC
                         echo
-                        echo "Aborted."
+                        echo "Installation aborted."
+                        echo
+                        echo "Installer has been cancelled."
                         return 1
                         ;;
 
