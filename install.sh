@@ -3,6 +3,54 @@
 
 set -e
 
+#---- authentication & hostname ----
+install_auth_host () {
+read -p "  Insert Hostname: " hostname
+while [[ -z "$hostname" ]]; do
+    echo " [!] Hostname cannot be empty!"
+    read -p "  Insert Hostname: " hostname
+done
+clear
+echo "Configuration Authentication Successfully"
+
+}
+
+install_auth_pass () {
+while true; do
+    read -sp "  Insert Password for $username: " pw
+    echo
+    if [[ -z "$pw" ]]; then
+        echo "  [!] Password cannot be empty!"
+        continue
+    fi
+    read -sp "  Confirm Password: " pw_confirm
+    echo
+    if [[ "$pw" == "$pw_confirm" ]]; then
+        unset pw_confirm
+        break
+    else
+        echo "  [!] Passwords do not match. Please try again."
+    fi
+done
+}
+
+install_auth_user () {
+echo "Step 2"
+echo "User Identity & Credential:"
+read -p "  Insert Username: " username
+while [[ -z "$username" ]]; do
+    echo "Username cannot be empty!"
+    read -p "  Insert username: " username
+done
+}
+install_auth () {
+install_show_header
+install_auth_user
+install_auth_pass
+install_auth_host
+
+}
+
 #---- partisi ----
 
 # Get free space on a disk
@@ -322,5 +370,6 @@ install_show_header() {
 
 main () {
 install_partisi
+install_auth
 }
 main
