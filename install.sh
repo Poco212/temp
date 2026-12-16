@@ -35,7 +35,8 @@ done
 }
 
 install_auth_user () {
-echo "Step 2"
+clear
+echo "Step 3"
 echo "User Identity & Credential:"
 read -p "  Insert Username: " username
 while [[ -z "$username" ]]; do
