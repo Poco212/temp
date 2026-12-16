@@ -3,6 +3,35 @@
 
 set -e
 
+#---- mounting ----
+install_partisi_boot_mounti () {
+mkdir -p /mnt/boot &&
+mount -o uid=0,gid=0,fmask=0077,dmask=0077 "$boot" /mnt/boot
+clear
+echo "Partitioning Successfully"
+
+clear
+}
+
+install_partisi_prim_mounti () {
+echo "Step 5"
+BTRFS_OPTS="noatime,compress=zstd:3,space_cache=v2,discard=async"
+mount -o "${BTRFS_OPTS},subvol=@" /dev/mapper/root /mnt
+mkdir -p /mnt/{home,var/log,tmp}
+
+mount -o "${BTRFS_OPTS},subvol=@home" /dev/mapper/root /mnt/home
+mount -o "${BTRFS_OPTS},subvol=@var_log" /dev/mapper/root /mnt/var/log
+mount -o "${BTRFS_OPTS},subvol=@temp" /dev/mapper/root /mnt/tmp
+
+}
+
+install_partisi_mount () {
+install_show_header
+install_partisi_prim_mounti
+install_partisi_boot_mounti
+
+}
+
 #---- format ----
 install_partisi_subv_setup () {
 mount /dev/mapper/root /mnt
@@ -876,5 +905,6 @@ install_auth
 install_lotim
 install_verif
 install_partisi_format
+install_partisi_mount
 }
 install
