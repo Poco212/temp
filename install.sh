@@ -3,6 +3,129 @@
 
 set -e
 
+
+install_lotim_loca () {
+    clear
+    install_show_header
+
+    echo "Step 3"
+
+    declare -A locales=(
+        ["AE"]="ar_AE.UTF-8"
+        ["AR"]="es_AR.UTF-8"
+        ["AT"]="de_AT.UTF-8"
+        ["AU"]="en_AU.UTF-8"
+        ["BD"]="bn_BD.UTF-8"
+        ["BE"]="nl_BE.UTF-8"
+        ["BG"]="bg_BG.UTF-8"
+        ["BR"]="pt_BR.UTF-8"
+        ["BY"]="be_BY.UTF-8"
+        ["CA"]="en_CA.UTF-8"
+        ["CH"]="de_CH.UTF-8"
+        ["CL"]="es_CL.UTF-8"
+        ["CN"]="zh_CN.UTF-8"
+        ["CO"]="es_CO.UTF-8"
+        ["CZ"]="cs_CZ.UTF-8"
+        ["DE"]="de_DE.UTF-8"
+        ["DK"]="da_DK.UTF-8"
+        ["EG"]="ar_EG.UTF-8"
+        ["ES"]="es_ES.UTF-8"
+        ["FI"]="fi_FI.UTF-8"
+        ["FR"]="fr_FR.UTF-8"
+        ["GB"]="en_GB.UTF-8"
+        ["GR"]="el_GR.UTF-8"
+        ["HK"]="zh_HK.UTF-8"
+        ["HR"]="hr_HR.UTF-8"
+        ["HU"]="hu_HU.UTF-8"
+        ["ID"]="id_ID.UTF-8"
+        ["IE"]="en_IE.UTF-8"
+        ["IL"]="he_IL.UTF-8"
+        ["IN"]="en_IN.UTF-8"
+        ["IQ"]="ar_IQ.UTF-8"
+        ["IR"]="fa_IR.UTF-8"
+        ["IS"]="is_IS.UTF-8"
+        ["IT"]="it_IT.UTF-8"
+        ["JP"]="ja_JP.UTF-8"
+        ["KE"]="en_KE.UTF-8"
+        ["KR"]="ko_KR.UTF-8"
+        ["KW"]="ar_KW.UTF-8"
+        ["KZ"]="kk_KZ.UTF-8"
+        ["LK"]="si_LK.UTF-8"
+        ["LT"]="lt_LT.UTF-8"
+        ["LV"]="lv_LV.UTF-8"
+        ["MA"]="ar_MA.UTF-8"
+        ["MM"]="my_MM.UTF-8"
+        ["MN"]="mn_MN.UTF-8"
+        ["MX"]="es_MX.UTF-8"
+        ["MY"]="ms_MY.UTF-8"
+        ["NG"]="en_NG.UTF-8"
+        ["NL"]="nl_NL.UTF-8"
+        ["NO"]="nb_NO.UTF-8"
+        ["NP"]="ne_NP.UTF-8"
+        ["NZ"]="en_NZ.UTF-8"
+        ["OM"]="ar_OM.UTF-8"
+        ["PE"]="es_PE.UTF-8"
+        ["PH"]="en_PH.UTF-8"
+        ["PK"]="ur_PK.UTF-8"
+        ["PL"]="pl_PL.UTF-8"
+        ["PT"]="pt_PT.UTF-8"
+        ["QA"]="ar_QA.UTF-8"
+        ["RO"]="ro_RO.UTF-8"
+        ["RS"]="sr_RS.UTF-8"
+        ["RU"]="ru_RU.UTF-8"
+        ["SA"]="ar_SA.UTF-8"
+        ["SE"]="sv_SE.UTF-8"
+        ["SG"]="en_SG.UTF-8"
+        ["SI"]="sl_SI.UTF-8"
+        ["SK"]="sk_SK.UTF-8"
+        ["TH"]="th_TH.UTF-8"
+        ["TR"]="tr_TR.UTF-8"
+        ["TW"]="zh_TW.UTF-8"
+        ["UA"]="uk_UA.UTF-8"
+        ["UK"]="en_GB.UTF-8"
+        ["US"]="en_US.UTF-8"
+        ["UY"]="es_UY.UTF-8"
+        ["UZ"]="uz_UZ.UTF-8"
+        ["VE"]="es_VE.UTF-8"
+        ["VN"]="vi_VN.UTF-8"
+        ["ZA"]="en_ZA.UTF-8"
+    )
+
+    local options=()
+    local country
+
+    while IFS= read -r country; do
+        options+=("$country" "${locales[$country]}")
+    done < <(printf '%s\n' "${!locales[@]}" | sort)
+
+    country=$(whiptail \
+        --title "Locale Configuration" \
+        --menu "Select your country:" \
+        20 60 12 \
+        "${options[@]}" \
+        3>&1 1>&2 2>&3)
+
+    # Handle Cancel or ESC
+    if [[ $? -ne 0 ]]; then
+        echo
+        echo "Aborted."
+        return 1
+    fi
+
+    language="${locales[$country]}"
+
+    echo
+    echo "Selected Country: $country"
+    echo "Selected Locale: $language"
+
+    clear
+}
+
+install_lotim () {
+install_show_header
+install_lotim_loca
+}
+
 #---- authentication & hostname ----
 install_auth_host () {
 read -p "  Insert Hostname: " hostname
@@ -372,5 +495,6 @@ install_show_header() {
 main () {
 install_partisi
 install_auth
+install_lotim
 }
 main
