@@ -98,7 +98,7 @@ install_lotim_loca () {
     local key
     local start
     local end
-    local visible=$(($(tput lines) - 10))
+    local visible=12
     local i
 
     mapfile -t countries < <(
@@ -109,23 +109,15 @@ install_lotim_loca () {
 
     while true; do
 
-        # Calculate visible menu range
-        start=$((selected - visible / 2))
-
-        if (( start < 0 )); then
-            start=0
+         # Calculate visible menu range
+        if (( selected < start )); then
+            start=$selected
+        elif (( selected >= start + visible )); then
+            start=$((selected - visible + 1))
         fi
-
         end=$((start + visible))
-
         if (( end > total )); then
             end=$total
-        fi
-
-        start=$((end - visible))
-
-        if (( start < 0 )); then
-            start=0
         fi
 
         # Display menu
