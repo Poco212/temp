@@ -124,9 +124,9 @@ install_lotim_loca () {
         clear
         install_show_header
 
-        echo "Step 3"
+        echo " Step 3"
         echo
-        echo "Select your country:"
+        echo " Select your country:"
         echo
 
         for ((i=start; i<end; i++)); do
