@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-install_show_header() {
-    echo "======================================================================"
-    echo "                        RADOVA INSTALLER                              "
-    echo "======================================================================"
-    echo
-}
+
 
 #---- partisi ----
 select_menu_arrow () {
@@ -70,7 +65,6 @@ install_partisi () {
 }
 
 testing() {
-install_show_header
 select_menu_arrow
 install_partisi
 }
