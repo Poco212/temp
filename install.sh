@@ -54,7 +54,6 @@ install_lotim_time () {
     local cities=()
     local region
     local city
-    local timezone
     local selected=0
     local total
     local start=0
