@@ -32,7 +32,6 @@ select_option() {
 
     while true; do
         clear
-        install_show_header
 
         echo "$prompt"
         echo
@@ -504,7 +503,6 @@ install_partisi_list() {
 
     while true; do
         clear
-        install_show_header
 
         echo "Select free space:"
         echo
