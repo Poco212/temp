@@ -3,36 +3,49 @@
 
 set -e
 
+BOOT_MODE=""
+root=""
+boot=""
+bios_boot=""
+
+target_disk=""
+target_start=""
+target_end=""
+target_size=""
+init_gpt=""
+
 # ======================================
 # DETECT FREE SPACE
 # ======================================
 
-get_free_space() {
+install_partisi_free() {
     local disk="$1"
     local table_type
 
     table_type=$(parted -m -s "$disk" print 2>/dev/null |
         awk -F: 'NR==2 {print $6}' | tr -d ';')
 
-    # Blank disk: treat the whole disk as free space
+    # Blank disk
     if [[ "$table_type" == "unknown" || -z "$table_type" ]]; then
         local size_bytes
         local size_mib
+        local end_mib
 
         size_bytes=$(lsblk -bdno SIZE "$disk" | head -n1)
         size_mib=$((size_bytes / 1024 / 1024))
+        end_mib=$((size_mib - 1))
 
-        if (( size_mib > 1025 )); then
-            echo "$disk|1|$size_mib|$((size_mib - 1))|1"
+        if (( end_mib > 1025 )); then
+            echo "$disk|1|$end_mib|$((end_mib - 1))|1"
         fi
 
         return
     fi
 
-    # Existing partition table: find free regions
+    # Existing partition table
     parted -m -s "$disk" unit MiB print free 2>/dev/null |
         awk -F: '
-            $5 ~ /^free/ {
+            $5 ~ /Free Space/ {
                 start=$2
                 end=$3
                 size=$4
@@ -55,7 +68,7 @@ get_free_space() {
 # DETECT BOOT MODE
 # ======================================
 
-detect_boot_mode() {
+install_partisi_bomo() {
     if [[ -d /sys/firmware/efi ]]; then
         BOOT_MODE="UEFI"
     else
@@ -67,199 +80,251 @@ detect_boot_mode() {
 }
 
 # ======================================
-# GET NEXT AVAILABLE PARTITION NUMBER
+# GET LAST PARTITION NUMBER
 # ======================================
 
-get_next_partition_number() {
+install_partisi_lanu() {
     local disk="$1"
 
     parted -m -s "$disk" print |
         awk -F: '
-            NR > 2 && $1 ~ /^[0-9]+$/ {
-                used[$1]=1
+            $1 ~ /^[0-9]+$/ {
+                if ($1 > max) max=$1
             }
             END {
-                i=1
-                while (used[i]) i++
-                print i
+                print max+0
             }
         '
 }
 
 # ======================================
-# PARTITION DISK
+# GET PARTITION DEVICE
 # ======================================
 
-partition_disk() {
-    local DISK="$1"
-    local START="$2"
-    local END="$3"
-    local INIT_GPT="$4"
+install_partisi_devi() {
+    local disk="$1"
+    local number="$2"
 
-    local BOOT_SIZE
-    local BOOT_END
-    local SAFE_END
-    local ROOT_START
-    local BOOT_PART_NUM
+    lsblk -nrpo NAME,PARTN "$disk" |
+        awk -v n="$number" '$2 == n {print $1; exit}'
+}
+
+# ======================================
+# PARTITION BOOT
+# ======================================
+
+install_partisi_boot() {
+
+    local boot_size
+    local boot_end
+    local table_type
+    local partition_number
 
     echo
-    echo "Creating partitions..."
-    echo "Disk: $DISK"
-    echo "Mode: $BOOT_MODE"
-    echo
+    echo "Creating boot partition..."
 
-    # ======================================
-    # CREATE GPT IF DISK IS BLANK
-    # ======================================
+    # Create GPT for blank disk
+    if [[ "$init_gpt" == "1" ]]; then
 
-    if [[ "$INIT_GPT" == "1" ]]; then
-        echo "Creating GPT partition table..."
+        parted -s "$target_disk" mklabel gpt
 
-        parted -s "$DISK" mklabel gpt
     else
-        local TABLE_TYPE
 
-        TABLE_TYPE=$(parted -m -s "$DISK" print 2>/dev/null |
+        table_type=$(parted -m -s "$target_disk" print |
             awk -F: 'NR==2 {print $6}' | tr -d ';')
 
-        if [[ "$TABLE_TYPE" != "gpt" ]]; then
-            echo "Error: Existing disk must use GPT."
+        if [[ "$table_type" != "gpt" ]]; then
+            echo "Error: GPT partition table required."
             return 1
         fi
+
     fi
 
     # ======================================
-    # PARTITION SIZE
+    # UEFI
     # ======================================
 
     if [[ "$BOOT_MODE" == "UEFI" ]]; then
-        BOOT_SIZE=1024
+
+        boot_size=1024
+
+        boot_end=$(awk -v s="$target_start" -v b="$boot_size" '
+            BEGIN {
+                gsub(/MiB/, "", s)
+                printf "%.3f", s+b
+            }
+        ')
+
+        echo "Creating EFI partition (1 GB)..."
+
+        parted -s "$target_disk" \
+            mkpart ESP fat32 "${target_start}MiB" "${boot_end}MiB"
+
+        partition_number=$(install_partisi_lanu "$target_disk")
+
+        parted -s "$target_disk" \
+            set "$partition_number" esp on
+
+        boot=$(install_partisi_devi "$target_disk" "$partition_number")
+
+        if [[ -z "$boot" ]]; then
+            echo "Error: Cannot detect EFI partition."
+            return 1
+        fi
+
+        echo "EFI partition: $boot"
+
+    # ======================================
+    # LEGACY BIOS
+    # ======================================
+
     else
-        BOOT_SIZE=2
+
+        boot_size=2
+
+        boot_end=$(awk -v s="$target_start" -v b="$boot_size" '
+            BEGIN {
+                gsub(/MiB/, "", s)
+                printf "%.3f", s+b
+            }
+        ')
+
+        echo "Creating BIOS Boot partition (2 MiB)..."
+
+        parted -s "$target_disk" \
+            mkpart BIOSGRUB "${target_start}MiB" "${boot_end}MiB"
+
+        partition_number=$(install_partisi_lanu "$target_disk")
+
+        parted -s "$target_disk" \
+            set "$partition_number" bios_grub on
+
+        bios_boot=$(install_partisi_devi "$target_disk" "$partition_number")
+
+        if [[ -z "$bios_boot" ]]; then
+            echo "Error: Cannot detect BIOS boot partition."
+            return 1
+        fi
+
+        echo "BIOS boot partition: $bios_boot"
+
     fi
 
-    # Leave 1 MiB before the end of free space
-    SAFE_END=$(awk -v e="$END" '
+    echo "Boot partition created successfully."
+}
+
+# ======================================
+# PARTITION ROOT
+# ======================================
+
+install_partisi_root() {
+    local root_start
+    local safe_end
+    local partition_number
+
+    echo
+    echo "Creating root partition..."
+
+    # Calculate root start
+    root_start=$(awk -v s="$target_start" -v b="$BOOT_MODE" '
+        BEGIN {
+            gsub(/MiB/, "", s)
+
+            if (b == "UEFI")
+                printf "%.3f", s+1024
+            else
+                printf "%.3f", s+2
+        }
+    ')
+
+    # Leave 1 MiB at the end
+    safe_end=$(awk -v e="$target_end" '
         BEGIN {
             gsub(/MiB/, "", e)
             printf "%.3f", e-1
         }
     ')
 
-    # Calculate boot partition end
-    BOOT_END=$(awk -v s="$START" -v b="$BOOT_SIZE" '
-        BEGIN {
-            gsub(/MiB/, "", s)
-            printf "%.3f", s+b
-        }
-    ')
-
-    ROOT_START="$BOOT_END"
-
     # Check available space
-    if ! awk -v s="$START" -v e="$SAFE_END" -v b="$BOOT_SIZE" '
+    if ! awk -v s="$root_start" -v e="$safe_end" '
         BEGIN {
-            gsub(/MiB/, "", s)
-            gsub(/MiB/, "", e)
-            exit !(e-s > b+1)
+            exit !(e-s > 1)
         }
     '; then
-        echo "Error: Not enough free space."
+        echo "Error: Not enough space for root partition."
         return 1
     fi
 
-    # ======================================
-    # GET PARTITION NUMBER
-    # ======================================
+    # Create root partition
+    parted -s "$target_disk" \
+        mkpart primary ext4 "${root_start}MiB" "${safe_end}MiB"
 
-    BOOT_PART_NUM=$(get_next_partition_number "$DISK")
+    partition_number=$(install_partisi_lanu "$target_disk")
 
-    # ======================================
-    # UEFI PARTITIONING
-    # ======================================
+    root=$(install_partisi_devi "$target_disk" "$partition_number")
 
-    if [[ "$BOOT_MODE" == "UEFI" ]]; then
-
-        echo "Creating EFI partition (1 GB)..."
-
-        parted -s "$DISK" \
-            mkpart ESP fat32 "${START}MiB" "${BOOT_END}MiB"
-
-        parted -s "$DISK" \
-            set "$BOOT_PART_NUM" esp on
-
-    # ======================================
-    # LEGACY BIOS PARTITIONING
-    # ======================================
-
-    else
-
-        echo "Creating BIOS Boot partition (2 MiB)..."
-
-        parted -s "$DISK" \
-            mkpart BIOSGRUB "${START}MiB" "${BOOT_END}MiB"
-
-        parted -s "$DISK" \
-            set "$BOOT_PART_NUM" bios_grub on
-
+    if [[ -z "$root" ]]; then
+        echo "Error: Cannot detect root partition."
+        return 1
     fi
 
-    # ======================================
-    # ROOT PARTITION
-    # ======================================
-
-    echo "Creating ROOT partition..."
-
-    parted -s "$DISK" \
-        mkpart primary ext4 "${ROOT_START}MiB" "${SAFE_END}MiB"
-
-    # ======================================
-    # UPDATE PARTITION TABLE
-    # ======================================
-
-    partprobe "$DISK"
-    udevadm settle
+    echo "Root partition: $root"
+    echo "Root partition created successfully."
 }
 
 # ======================================
-# INSTALL PARTITION MENU
+# PARTITION LIST
 # ======================================
 
-install_partisi() {
+install_partisi_list() {
     local entries=()
     local disks=()
-
     local disk
     local entry
+
+    clear
+    install_show_header
+
+    echo "Displays a list of partitions available on your system."
+    echo
+
+    lsblk -o NAME,FSTYPE,SIZE,MOUNTPOINTS
+
+    echo
+    echo "======================================"
+    echo "Available Free Space"
+    echo "======================================"
+    echo
 
     mapfile -t disks < <(
         lsblk -dnpo NAME,TYPE |
             awk '$2 == "disk" {print $1}'
     )
 
-    # Collect free space from all disks
     for disk in "${disks[@]}"; do
+
         while IFS= read -r entry; do
             [[ -n "$entry" ]] && entries+=("$entry")
-        done < <(get_free_space "$disk")
+        done < <(install_partisi_free "$disk")
+
     done
 
     if ((${#entries[@]} == 0)); then
-        clear
         echo "No free space found."
         exit 1
     fi
 
     local selected=0
     local action_sel=0
-    local key
-
     local total=${#entries[@]}
+    local key
 
     tput civis 2>/dev/null || true
 
     while true; do
+
         clear
+        install_show_header
 
         echo "Select free space:"
         echo
@@ -267,6 +332,7 @@ install_partisi() {
         local i=0
 
         for entry in "${entries[@]}"; do
+
             IFS='|' read -r disk start end size init_gpt <<< "$entry"
 
             if (( i == selected )); then
@@ -278,9 +344,9 @@ install_partisi() {
             fi
 
             ((i += 1))
+
         done
 
-        echo
         echo
 
         if (( action_sel == 0 )); then
@@ -297,34 +363,38 @@ install_partisi() {
         IFS= read -rsn1 key
 
         if [[ "$key" == $'\x1b' ]]; then
+
             read -rsn2 -t 1 key || true
 
             case "$key" in
+
                 '[A')
                     (( selected > 0 )) && ((selected -= 1))
                     ;;
+
                 '[B')
                     (( selected < total - 1 )) && ((selected += 1))
                     ;;
+
                 '[C')
                     action_sel=1
                     ;;
+
                 '[D')
                     action_sel=0
                     ;;
+
             esac
 
         elif [[ -z "$key" ]]; then
             break
         fi
+
     done
 
     tput cnorm 2>/dev/null || true
 
-    # ======================================
-    # SAVE SELECTED FREE SPACE
-    # ======================================
-
+    # Save selected free space
     IFS='|' read -r \
         target_disk \
         target_start \
@@ -338,27 +408,8 @@ install_partisi() {
     export target_size
     export init_gpt
 
-    # ======================================
-    # ACTION
-    # ======================================
-
-    if [[ "$action_sel" -eq 0 ]]; then
-
-        # YES: Continue installation
-
-        detect_boot_mode
-
-        partition_disk \
-            "$target_disk" \
-            "$target_start" \
-            "$target_end" \
-            "$init_gpt"
-
-        return 0
-
-    else
-
-        # NO: Abort installer
+    # Abort installer
+    if [[ "$action_sel" -eq 1 ]]; then
 
         clear
 
@@ -373,22 +424,31 @@ install_partisi() {
     fi
 }
 
+install_partisi() {
+    install_partisi_list
+    install_partisi_bomo
+    install_partisi_boot
+    install_partisi_root
+    partprobe "$target_disk"
+    udevadm settle
+}
+
 # ======================================
 # MAIN INSTALLER
 # ======================================
 
 main() {
+
     install_partisi
 
-    # Continue to the next installer stage here.
-
-    # Selected variables:
+    # Variables available for next stage:
+    #
     # target_disk
-    # target_start
-    # target_end
-    # target_size
-    # init_gpt
+    # boot
+    # bios_boot
+    # root
     # BOOT_MODE
+
 }
 
 main "$@"
