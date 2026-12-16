@@ -3,7 +3,7 @@
 
 set -e
 
-BOOT_MODE=""
+
 root=""
 boot=""
 bios_boot=""
@@ -74,9 +74,6 @@ install_partisi_bomo() {
     else
         BOOT_MODE="BIOS"
     fi
-
-    echo
-    echo "Boot mode detected: $BOOT_MODE"
 }
 
 # ======================================
@@ -339,11 +336,6 @@ install_partisi_list() {
         else
             printf "  Yes, install     [No, change it]\n"
         fi
-
-        echo
-        echo "Use UP/DOWN to select free space."
-        echo "Use LEFT/RIGHT to select action."
-        echo "Press ENTER to confirm."
 
         IFS= read -rsn1 key
 
