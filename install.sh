@@ -5,13 +5,12 @@ set -e
 
 
 
+
 install_lotim_loca () {
     clear
     install_show_header
 
     echo "Step 3"
-    echo
-    echo "Select your country:"
     echo
 
     declare -A locales=(
@@ -103,27 +102,36 @@ install_lotim_loca () {
     local start
     local end
     local visible=12
+    local i
 
-    mapfile -t countries < <(printf '%s\n' "${!locales[@]}" | sort)
+    mapfile -t countries < <(
+        printf '%s\n' "${!locales[@]}" | sort
+    )
 
     total=${#countries[@]}
 
     while true; do
 
         # Calculate visible menu range
-        start=$(( selected - visible / 2 ))
+        start=$((selected - visible / 2))
 
-        (( start < 0 )) && start=0
+        if (( start < 0 )); then
+            start=0
+        fi
 
-        end=$(( start + visible ))
+        end=$((start + visible))
 
-        (( end > total )) && end=$total
+        if (( end > total )); then
+            end=$total
+        fi
 
-        start=$(( end - visible ))
+        start=$((end - visible))
 
-        (( start < 0 )) && start=0
+        if (( start < 0 )); then
+            start=0
+        fi
 
-        # Redraw menu
+        # Display menu
         clear
         install_show_header
 
@@ -147,30 +155,42 @@ install_lotim_loca () {
         done
 
         echo
-        echo "  Use UP/DOWN to navigate"
+        echo "  Use ↑/↓ to navigate"
         echo "  ENTER to select | ESC to cancel"
 
         # Read keyboard input
-        IFS= read -rsn1 key
+        IFS= read -rsn1 key || true
 
         case "$key" in
 
             $'\x1b')
+
                 # Read arrow key sequence
-                IFS= read -rsn2 -t 0.1 key || key=""
+                IFS= read -rsn2 -t 1 key || key=""
 
                 case "$key" in
+
                     "[A")
-                        (( selected > 0 )) && ((selected--))
+                        # Arrow UP
+                        if (( selected > 0 )); then
+                            selected=$((selected - 1))
+                        fi
                         ;;
+
                     "[B")
-                        (( selected < total - 1 )) && ((selected++))
+                        # Arrow DOWN
+                        if (( selected < total - 1 )); then
+                            selected=$((selected + 1))
+                        fi
                         ;;
+
                     "")
+                        # ESC
                         echo
                         echo "Aborted."
                         return 1
                         ;;
+
                 esac
                 ;;
 
@@ -182,13 +202,8 @@ install_lotim_loca () {
         esac
 
     done
-
     country="${countries[selected]}"
     language="${locales[$country]}"
-
-    echo
-    echo "Selected Country: $country"
-    echo "Selected Locale: $language"
 
     clear
 }
