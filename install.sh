@@ -219,17 +219,6 @@ partition_disk() {
 
     partprobe "$DISK"
     udevadm settle
-
-    echo
-    echo "======================================"
-    echo "PARTITIONING COMPLETED!"
-    echo "======================================"
-
-    echo
-    echo "Partition layout:"
-    lsblk "$DISK"
-
-    echo
 }
 
 # ======================================
