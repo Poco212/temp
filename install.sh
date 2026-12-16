@@ -30,8 +30,14 @@ select_option() {
     local key
     local i
 
+    if ((${#options[@]} == 0)); then
+        echo "Error: No options available."
+        return 1
+    fi
+
     while true; do
         clear
+        
 
         echo "$prompt"
         echo
@@ -51,10 +57,14 @@ select_option() {
 
             case "$key" in
                 '[A')
-                    ((selected > 0)) && ((selected--))
+                    if (( selected > 0 )); then
+                        ((selected--)) || true
+                    fi
                     ;;
                 '[B')
-                    ((selected < ${#options[@]} - 1)) && ((selected++))
+                    if (( selected < ${#options[@]} - 1 )); then
+                        ((selected++)) || true
+                    fi
                     ;;
             esac
 
@@ -165,7 +175,7 @@ install_lotim_loca() {
     language="${locales[$country]}"
 
     clear
-    install_show_header
+    
     echo "Locale selected successfully: $language"
     sleep 1
 }
@@ -203,7 +213,7 @@ install_lotim_time() {
     timezone="$region/$city"
 
     clear
-    install_show_header
+    
     echo "Timezone selected successfully: $timezone"
     sleep 1
 }
@@ -503,6 +513,7 @@ install_partisi_list() {
 
     while true; do
         clear
+        
 
         echo "Select free space:"
         echo
@@ -538,10 +549,14 @@ install_partisi_list() {
 
             case "$key" in
                 '[A')
-                    (( selected > 0 )) && ((selected -= 1))
+                    if (( selected > 0 )); then
+                        ((selected -= 1)) || true
+                    fi
                     ;;
                 '[B')
-                    (( selected < total - 1 )) && ((selected += 1))
+                    if (( selected < total - 1 )); then
+                        ((selected += 1)) || true
+                    fi
                     ;;
                 '[C')
                     action_sel=1
