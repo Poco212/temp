@@ -8,9 +8,9 @@ install_lotim_time () {
     clear
     install_show_header
 
-    echo "Step 2"
+    echo " Step 2"
     echo
-    echo "Select your region:"
+    echo " Select your region:"
     echo
 
     local regions=()
@@ -40,7 +40,7 @@ install_lotim_time () {
     )
 
     total=${#regions[@]}
-
+    printf '\033[s'
     while true; do
 
         # Calculate visible menu range
@@ -57,14 +57,7 @@ install_lotim_time () {
         fi
 
         # Display menu
-        clear
-        install_show_header
-
-        echo "Step 2"
-        echo
-        echo "Select your region:"
-        echo
-
+        printf '\033[u\033[J'
         for ((i=start; i<end; i++)); do
 
             region="${regions[i]}"
@@ -144,7 +137,6 @@ install_lotim_time () {
         echo "No cities found in region '$region'!"
         return 1
     fi
-
     while true; do
 
         # Calculate visible menu range
@@ -245,7 +237,7 @@ install_lotim_loca () {
     clear
     install_show_header
 
-    echo "Step 3"
+    echo " Step 3"
     echo
     echo " Select your country:"
     echo
