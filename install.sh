@@ -51,6 +51,147 @@ get_free_space() {
 }
 
 # ======================================
+# DETECT BOOT MODE
+# ======================================
+
+detect_boot_mode() {
+    if [[ -d /sys/firmware/efi ]]; then
+        BOOT_MODE="UEFI"
+    else
+        BOOT_MODE="BIOS"
+    fi
+
+    echo
+    echo "Boot mode detected: $BOOT_MODE"
+}
+
+# ======================================
+# PARTITION DISK
+# ======================================
+
+partition_disk() {
+    local DISK="$1"
+    local START="$2"
+    local END="$3"
+    local INIT_GPT="$4"
+
+    local BOOT_SIZE
+    local BOOT_END
+    local ROOT_START
+    local TABLE_TYPE
+    local LAST_PART
+    local BOOT_PART_NUM
+
+    echo
+    echo "Creating partitions..."
+    echo "Disk: $DISK"
+    echo "Mode: $BOOT_MODE"
+    echo
+
+    # Create GPT only for blank disks
+    if [[ "$INIT_GPT" == "1" ]]; then
+        parted -s "$DISK" mklabel gpt
+    else
+        TABLE_TYPE=$(parted -m -s "$DISK" print 2>/dev/null |
+            awk -F: 'NR==2 {print $6}' | tr -d ';')
+
+        if [[ "$TABLE_TYPE" != "gpt" ]]; then
+            echo "Error: Existing disk must use GPT."
+            echo "Partitioning cancelled."
+            return 1
+        fi
+    fi
+
+    # Determine partition sizes
+    if [[ "$BOOT_MODE" == "UEFI" ]]; then
+        BOOT_SIZE=1024
+    else
+        BOOT_SIZE=2
+    fi
+
+    # Calculate partition boundaries
+    BOOT_END=$(awk -v s="$START" -v b="$BOOT_SIZE" '
+        BEGIN {
+            gsub(/MiB/, "", s)
+            printf "%.3f", s+b
+        }
+    ')
+
+    ROOT_START="$BOOT_END"
+
+    # Check available space
+    if ! awk -v s="$START" -v e="$END" -v b="$BOOT_SIZE" '
+        BEGIN {
+            gsub(/MiB/, "", s)
+            gsub(/MiB/, "", e)
+            exit !(e-s > b+1)
+        }
+    '; then
+        echo "Error: Not enough free space."
+        return 1
+    fi
+
+    # Get last existing partition number
+    LAST_PART=$(parted -m -s "$DISK" print |
+        awk -F: '$1 ~ /^[0-9]+$/ {
+            if ($1 > max) max=$1
+        } END {
+            print max+0
+        }')
+
+    BOOT_PART_NUM=$((LAST_PART + 1))
+
+    # ======================================
+    # UEFI PARTITIONING
+    # ======================================
+
+    if [[ "$BOOT_MODE" == "UEFI" ]]; then
+
+        echo "Creating EFI partition (1 GB)..."
+
+        parted -s "$DISK" \
+            mkpart ESP fat32 "${START}MiB" "${BOOT_END}MiB"
+
+        parted -s "$DISK" set "$BOOT_PART_NUM" esp on
+
+    # ======================================
+    # LEGACY BIOS PARTITIONING
+    # ======================================
+
+    else
+
+        echo "Creating BIOS Boot partition (2 MiB)..."
+
+        parted -s "$DISK" \
+            mkpart BIOSGRUB "${START}MiB" "${BOOT_END}MiB"
+
+        parted -s "$DISK" set "$BOOT_PART_NUM" bios_grub on
+
+    fi
+
+    # ======================================
+    # ROOT PARTITION
+    # ======================================
+
+    echo "Creating ROOT partition..."
+
+    parted -s "$DISK" \
+        mkpart primary ext4 "${ROOT_START}MiB" "${END}MiB"
+
+    # Update partition table
+    partprobe "$DISK"
+    udevadm settle
+
+    echo
+    echo "Partitioning completed!"
+    echo
+    echo "Partition layout:"
+    lsblk "$DISK"
+
+    echo
+}
+
+# ======================================
 # INSTALL PARTITION MENU
 # ======================================
 
@@ -174,11 +315,21 @@ install_partisi() {
     if [[ "$action_sel" -eq 0 ]]; then
 
         # YES: Continue installation
+
+        detect_boot_mode
+
+        partition_disk \
+            "$target_disk" \
+            "$target_start" \
+            "$target_end" \
+            "$init_gpt"
+
         return 0
 
     else
 
         # NO: Abort installer
+
         clear
 
         echo
@@ -200,15 +351,14 @@ main() {
     install_partisi
 
     # Continue to the next installer stage here.
-    # Selected variables are available:
+
+    # Selected variables:
     # target_disk
     # target_start
     # target_end
     # target_size
     # init_gpt
-
-    # Example:
-    # install_next_stage
+    # BOOT_MODE
 }
 
 main "$@"
