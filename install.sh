@@ -3,6 +3,244 @@
 
 set -e
 
+
+install_lotim_time () {
+    clear
+    install_show_header
+
+    echo "Step 2"
+    echo
+    echo "Select your region:"
+    echo
+
+    local regions=()
+    local cities=()
+    local region
+    local city
+    local timezone
+    local selected=0
+    local total
+    local start=0
+    local end
+    local visible=12
+    local key
+    local i
+
+    # ======================================
+    # SELECT REGION
+    # ======================================
+
+    mapfile -t regions < <(
+        find /usr/share/zoneinfo \
+            -mindepth 1 -maxdepth 1 \
+            -type d \
+            ! -name posix \
+            ! -name right \
+            -printf '%f\n' | sort
+    )
+
+    total=${#regions[@]}
+
+    while true; do
+
+        # Calculate visible menu range
+        if (( selected < start )); then
+            start=$selected
+        elif (( selected >= start + visible )); then
+            start=$((selected - visible + 1))
+        fi
+
+        end=$((start + visible))
+
+        if (( end > total )); then
+            end=$total
+        fi
+
+        # Display menu
+        clear
+        install_show_header
+
+        echo "Step 2"
+        echo
+        echo "Select your region:"
+        echo
+
+        for ((i=start; i<end; i++)); do
+
+            region="${regions[i]}"
+
+            if (( i == selected )); then
+                printf "  \033[7m > %s \033[0m\n" "$region"
+            else
+                printf "    %s\n" "$region"
+            fi
+
+        done
+
+        echo
+        echo "  Use ↑/↓ to navigate"
+        echo "  ENTER to select | ESC to cancel"
+
+        # Read keyboard input
+        IFS= read -rsn1 key || true
+
+        case "$key" in
+
+            $'\x1b')
+
+                IFS= read -rsn2 -t 1 key || key=""
+
+                case "$key" in
+                    "[A")
+                        if (( selected > 0 )); then
+                            selected=$((selected - 1))
+                        fi
+                        ;;
+
+                    "[B")
+                        if (( selected < total - 1 )); then
+                            selected=$((selected + 1))
+                        fi
+                        ;;
+
+                    "")
+                        echo
+                        echo "Installation aborted."
+                        echo
+                        echo "Installer has been cancelled."
+                        return 1
+                        ;;
+                esac
+                ;;
+
+            "")
+                break
+                ;;
+
+        esac
+
+    done
+
+    region="${regions[selected]}"
+
+    # ======================================
+    # SELECT CITY
+    # ======================================
+
+    selected=0
+    start=0
+
+    mapfile -t cities < <(
+        find "/usr/share/zoneinfo/$region" \
+            -mindepth 1 -maxdepth 1 \
+            -type f \
+            -printf '%f\n' | sort
+    )
+
+    total=${#cities[@]}
+
+    if (( total == 0 )); then
+        echo
+        echo "No cities found in region '$region'!"
+        return 1
+    fi
+
+    while true; do
+
+        # Calculate visible menu range
+        if (( selected < start )); then
+            start=$selected
+        elif (( selected >= start + visible )); then
+            start=$((selected - visible + 1))
+        fi
+
+        end=$((start + visible))
+
+        if (( end > total )); then
+            end=$total
+        fi
+
+        # Display menu
+        clear
+        install_show_header
+
+        echo "Step 2"
+        echo
+        echo "Region: $region"
+        echo
+        echo "Select your city:"
+        echo
+
+        for ((i=start; i<end; i++)); do
+
+            city="${cities[i]}"
+
+            if (( i == selected )); then
+                printf "  \033[7m > %s \033[0m\n" "$city"
+            else
+                printf "    %s\n" "$city"
+            fi
+
+        done
+
+        echo
+        echo "  Use ↑/↓ to navigate"
+        echo "  ENTER to select | ESC to cancel"
+
+        # Read keyboard input
+        IFS= read -rsn1 key || true
+
+        case "$key" in
+
+            $'\x1b')
+
+                IFS= read -rsn2 -t 1 key || key=""
+
+                case "$key" in
+                    "[A")
+                        if (( selected > 0 )); then
+                            selected=$((selected - 1))
+                        fi
+                        ;;
+
+                    "[B")
+                        if (( selected < total - 1 )); then
+                            selected=$((selected + 1))
+                        fi
+                        ;;
+
+                    "")
+                        echo
+                        echo "Installation aborted."
+                        echo
+                        echo "Installer has been cancelled."                        
+                        return 1
+                        ;;
+                esac
+                ;;
+
+            "")
+                break
+                ;;
+
+        esac
+
+    done
+
+    city="${cities[selected]}"
+
+    # Save timezone
+    timezone="$region/$city"
+
+    clear
+
+    echo "Configuration Region Successfully"
+
+    clear
+}
+
+
+
 install_lotim_loca () {
     clear
     install_show_header
