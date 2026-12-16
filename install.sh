@@ -1,181 +1,165 @@
 
 #!/usr/bin/env bash
+
 set -e
 
-# ==========================================
-# FORMAT SIZE
-# ==========================================
+# ======================================
+# DETECT FREE SPACE
+# ======================================
 
-format_size() {
-    awk -v size="$1" 'BEGIN {
-        printf "%.2f GB", size / 1024
-    }'
-}
+get_free_space() {
+    local disk="$1"
+    local table_type
 
+    table_type=$(parted -m -s "$disk" print 2>/dev/null | awk -F: 'NR==2 {print $6}' | tr -d ';')
 
-# ==========================================
-# INSTALL PARTITION
-# ==========================================
+    # Blank disk: treat the whole disk as free space
+    if [[ "$table_type" == "unknown" || -z "$table_type" ]]; then
+        local size_bytes
+        local size_mib
 
-install_partisi() {
+        size_bytes=$(lsblk -bdno SIZE "$disk" | head -n1)
+        size_mib=$((size_bytes / 1024 / 1024))
 
-    declare -a options=()
-    declare -a disks=()
-    declare -a starts=()
-    declare -a ends=()
-    declare -a sizes=()
-    declare -a gpt_flags=()
-
-    # ======================================
-    # DETECT DISKS
-    # ======================================
-
-    while read -r disk; do
-
-        [[ -z "$disk" ]] && continue
-
-        pt=$(parted -s "$disk" print 2>/dev/null |
-             awk -F': ' '/Partition Table:/ {print $2}')
-
-        # Blank disk
-        if [[ "$pt" == "unknown" ]]; then
-
-            size=$(lsblk -bdno SIZE "$disk")
-            size_mib=$((size / 1024 / 1024))
-
-            options+=("$disk (Blank Disk - $(format_size "$size_mib"))")
-            disks+=("$disk")
-            starts+=("0")
-            ends+=("$size_mib")
-            sizes+=("$size_mib")
-            gpt_flags+=("yes")
-
-        # Existing partition table
-        elif [[ -n "$pt" ]]; then
-
-            while IFS='|' read -r start end size; do
-
-                [[ -z "$size" ]] && continue
-
-                options+=("$disk ($size free space)")
-                disks+=("$disk")
-                starts+=("$start")
-                ends+=("$end")
-                sizes+=("$size")
-                gpt_flags+=("no")
-
-            done < <(
-                parted -m -s "$disk" unit MiB print free 2>/dev/null |
-                awk -F: '
-                    $5 ~ /^free/ {
-                        gsub(/MiB/, "", $2)
-                        gsub(/MiB/, "", $3)
-                        gsub(/MiB/, "", $4)
-                        print $2 "|" $3 "|" $4
-                    }
-                '
-            )
-
+        if (( size_mib > 0 )); then
+            echo "$disk|1|$size_mib|$size_mib|1"
         fi
 
-    done < <(
-        lsblk -dnpo NAME,TYPE |
-        awk '$2=="disk" {print $1}'
-    )
-
-
-    # ======================================
-    # CHECK FREE SPACE
-    # ======================================
-
-    if [[ ${#options[@]} -eq 0 ]]; then
-        clear
-        echo "No free space found!"
-        return 1
+        return
     fi
 
+    # Existing partition table: find free regions
+    parted -m -s "$disk" unit MiB print free 2>/dev/null |
+        awk -F: '
+            $5 ~ /^free/ {
+                start=$2
+                end=$3
+                size=$4
 
-    # ======================================
-    # MENU NAVIGATION
-    # ======================================
+                gsub(/MiB/, "", start)
+                gsub(/MiB/, "", end)
+                gsub(/MiB/, "", size)
 
-    local disk_sel=0
+                if (size > 0) {
+                    print start "|" end "|" size
+                }
+            }
+        ' |
+        while IFS='|' read -r start end size; do
+            echo "$disk|$start|$end|$size|0"
+        done
+}
+
+# ======================================
+# INSTALL PARTITION MENU
+# ======================================
+
+install_partisi() {
+    local entries=()
+    local disks=()
+
+    local disk
+    local entry
+
+    mapfile -t disks < <(
+        lsblk -dnpo NAME,TYPE |
+            awk '$2 == "disk" {print $1}'
+    )
+
+    # Collect free space from all disks
+    for disk in "${disks[@]}"; do
+        while IFS= read -r entry; do
+            [[ -n "$entry" ]] && entries+=("$entry")
+        done < <(get_free_space "$disk")
+    done
+
+    if ((${#entries[@]} == 0)); then
+        clear
+        echo "No free space found."
+        exit 1
+    fi
+
+    local selected=0
     local action_sel=0
     local key
+
+    local total=${#entries[@]}
 
     tput civis 2>/dev/null || true
 
     while true; do
-
         clear
 
-        echo "Select target free space"
+        echo "Select free space:"
         echo
 
-        for i in "${!options[@]}"; do
+        local i=0
 
-            if [[ $i -eq $disk_sel ]]; then
-                echo "  > ${options[$i]}"
+        for entry in "${entries[@]}"; do
+            IFS='|' read -r disk start end size init_gpt <<< "$entry"
+
+            if (( i == selected )); then
+                printf "> %s | Start: %s MiB | End: %s MiB | Size: %s MiB\n" \
+                    "$disk" "$start" "$end" "$size"
             else
-                echo "    ${options[$i]}"
+                printf "  %s | Start: %s MiB | End: %s MiB | Size: %s MiB\n" \
+                    "$disk" "$start" "$end" "$size"
             fi
 
+            ((i += 1))
         done
 
         echo
         echo
 
-        if [[ $action_sel -eq 0 ]]; then
-            echo "  > Yes, install       No, change it"
+        if (( action_sel == 0 )); then
+            printf " [Yes, install]     No, change it\n"
         else
-            echo "    Yes, install     > No, change it"
+            printf "  Yes, install     [No, change it]\n"
         fi
 
         echo
-        echo "↑/↓ Select disk  •  ←/→ Select option  •  Enter"
+        echo "Use UP/DOWN to select free space."
+        echo "Use LEFT/RIGHT to select action."
+        echo "Press ENTER to confirm."
 
-        IFS= read -rsn1 key || {
-            tput cnorm 2>/dev/null || true
-            return 1
-        }
+        IFS= read -rsn1 key
 
         if [[ "$key" == $'\x1b' ]]; then
-
-            IFS= read -rsn2 key
+            read -rsn2 -t 1 key || true
 
             case "$key" in
                 '[A')
-                    disk_sel=$(( (disk_sel - 1 + ${#options[@]}) % ${#options[@]} ))
+                    (( selected > 0 )) && ((selected -= 1))
                     ;;
                 '[B')
-                    disk_sel=$(( (disk_sel + 1) % ${#options[@]} ))
-                    ;;
-                '[D')
-                    action_sel=0
+                    (( selected < total - 1 )) && ((selected += 1))
                     ;;
                 '[C')
                     action_sel=1
                     ;;
+                '[D')
+                    action_sel=0
+                    ;;
             esac
 
-        elif [[ "$key" == "" ]]; then
+        elif [[ -z "$key" ]]; then
             break
         fi
-
     done
 
     tput cnorm 2>/dev/null || true
 
-
     # ======================================
-    # SELECTED DISK
+    # SAVE SELECTED FREE SPACE
     # ======================================
 
-    target_disk="${disks[$disk_sel]}"
-    target_start="${starts[$disk_sel]}"
-    target_end="${ends[$disk_sel]}"
-    target_size="${sizes[$disk_sel]}"
-    init_gpt="${gpt_flags[$disk_sel]}"
+    IFS='|' read -r \
+        target_disk \
+        target_start \
+        target_end \
+        target_size \
+        init_gpt <<< "${entries[$selected]}"
 
     export target_disk
     export target_start
@@ -183,35 +167,48 @@ install_partisi() {
     export target_size
     export init_gpt
 
-
     # ======================================
     # ACTION
     # ======================================
 
     if [[ "$action_sel" -eq 0 ]]; then
 
-        # YES: Continue to next script step
+        # YES: Continue installation
         return 0
 
     else
 
-        # NO: Exit installer script
+        # NO: Abort installer
         clear
+
+        echo
+        echo "Installation aborted."
+        echo
+        echo "Installer has been cancelled."
+        echo
+
         exit 0
 
     fi
 }
 
-
-# ==========================================
-# MAIN
-# ==========================================
+# ======================================
+# MAIN INSTALLER
+# ======================================
 
 main() {
     install_partisi
 
-    # Lanjutkan proses partitioning di sini
-    # setelah user memilih Yes, install.
+    # Continue to the next installer stage here.
+    # Selected variables are available:
+    # target_disk
+    # target_start
+    # target_end
+    # target_size
+    # init_gpt
+
+    # Example:
+    # install_next_stage
 }
 
-main
+main "$@"
