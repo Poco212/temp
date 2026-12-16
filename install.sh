@@ -283,17 +283,6 @@ install_partisi_list() {
     local entry
 
     clear
-    echo "Displays a list of partitions available on your system."
-    echo
-
-    lsblk -o NAME,FSTYPE,SIZE,MOUNTPOINTS
-
-    echo
-    echo "======================================"
-    echo "Available Free Space"
-    echo "======================================"
-    echo
-
     mapfile -t disks < <(
         lsblk -dnpo NAME,TYPE |
             awk '$2 == "disk" {print $1}'
