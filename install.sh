@@ -247,6 +247,8 @@ install_lotim_loca () {
 
     echo "Step 3"
     echo
+    echo " Select your country:"
+    echo
 
     declare -A locales=(
         ["AE"]="ar_AE.UTF-8"
