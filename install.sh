@@ -4,6 +4,43 @@
 set -e
 
 
+install_verif () {
+    clear
+    install_show_header
+
+    echo "WARNING!"
+    echo
+    echo "The following action will delete the data on the selected partition:"
+    echo
+
+    if [[ -n "$boot" ]]; then
+        echo "  - Boot Partition: $boot"
+    fi
+
+    if [[ -n "$bios_boot" ]]; then
+        echo "  - BIOS Boot Partition: $bios_boot"
+    fi
+
+    echo "  - Primary Partition: $root"
+    echo "  - Username: $username"
+    echo "  - Hostname: $hostname"
+    echo "  - Region: $timezone"
+    echo
+
+    read -r -p "Are you sure you want to proceed with the installation? (type 'yes' to confirm): " confirm
+
+    if [[ "$confirm" != "yes" ]]; then
+        echo
+        echo "Installation cancelled by the user."
+        echo "Aborted."
+        exit 0
+    fi
+
+    clear
+}
+
+
+
 install_lotim_time () {
     clear
     install_show_header
@@ -796,9 +833,10 @@ install_show_header() {
     echo
 }
 
-main () {
+install () {
 install_partisi
 install_auth
 install_lotim
+install_verif
 }
-main
+install
