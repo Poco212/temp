@@ -98,7 +98,7 @@ install_lotim_loca () {
     local key
     local start
     local end
-    local visible=12
+    local visible=$(($(tput lines) - 10))
     local i
 
     mapfile -t countries < <(
