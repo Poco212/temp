@@ -359,14 +359,6 @@ install_lotim_loca () {
         fi
 
         # Display menu
-        clear
-        install_show_header
-
-        echo " Step 3"
-        echo
-        echo " Select your country:"
-        echo
-
         for ((i=start; i<end; i++)); do
 
             country="${countries[i]}"
