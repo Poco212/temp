@@ -344,7 +344,7 @@ install_lotim_loca () {
     )
 
     total=${#countries[@]}
-
+    printf '\033[s'
     while true; do
 
          # Calculate visible menu range
@@ -359,6 +359,7 @@ install_lotim_loca () {
         fi
 
         # Display menu
+        printf '\033[u\033[J'
         for ((i=start; i<end; i++)); do
 
             country="${countries[i]}"
