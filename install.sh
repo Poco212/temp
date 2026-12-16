@@ -440,6 +440,7 @@ install_lotim_loca () {
 install_lotim () {
 install_show_header
 install_lotim_loca
+install_lotim_time
 }
 
 #---- authentication & hostname ----
