@@ -3,6 +3,44 @@
 
 set -e
 
+#---- format ----
+install_partisi_subv_setup () {
+mount /dev/mapper/root /mnt
+    
+btrfs subvolume create /mnt/@
+btrfs subvolume create /mnt/@home
+btrfs subvolume create /mnt/@var_log
+btrfs subvolume create /mnt/@temp    
+
+umount /mnt
+
+clear
+}
+
+install_partisi_boot_format () {
+mkfs.vfat -F32 -n BOOT "$boot"
+
+clear
+}
+
+install_partisi_prim_encrypt () {
+echo "Step 4"
+echo -n "$pw" | cryptsetup luksFormat $root
+echo -n "$pw" | cryptsetup open "$root" root -
+mkfs.btrfs -f -L "primary" /dev/mapper/root
+
+clear
+}
+
+install_partisi_format () {
+install_show_header
+install_partisi_prim_encrypt
+install_show_header
+install_partisi_boot_format
+install_show_header
+install_partisi_subv_setup
+}
+
 
 install_verif () {
     clear
@@ -837,5 +875,6 @@ install_partisi
 install_auth
 install_lotim
 install_verif
+install_partisi_format
 }
 install
