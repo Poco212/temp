@@ -283,8 +283,6 @@ install_partisi_list() {
     local entry
 
     clear
-    install_show_header
-
     echo "Displays a list of partitions available on your system."
     echo
 
