@@ -4,11 +4,15 @@
 set -e
 
 
+
 install_lotim_loca () {
     clear
     install_show_header
 
     echo "Step 3"
+    echo
+    echo "Select your country:"
+    echo
 
     declare -A locales=(
         ["AE"]="ar_AE.UTF-8"
@@ -91,27 +95,95 @@ install_lotim_loca () {
         ["ZA"]="en_ZA.UTF-8"
     )
 
-    local options=()
+    local countries=()
     local country
+    local selected=0
+    local total
+    local key
+    local start
+    local end
+    local visible=12
 
-    while IFS= read -r country; do
-        options+=("$country" "${locales[$country]}")
-    done < <(printf '%s\n' "${!locales[@]}" | sort)
+    mapfile -t countries < <(printf '%s\n' "${!locales[@]}" | sort)
 
-    country=$(whiptail \
-        --title "Locale Configuration" \
-        --menu "Select your country:" \
-        20 60 12 \
-        "${options[@]}" \
-        3>&1 1>&2 2>&3)
+    total=${#countries[@]}
 
-    # Handle Cancel or ESC
-    if [[ $? -ne 0 ]]; then
+    while true; do
+
+        # Calculate visible menu range
+        start=$(( selected - visible / 2 ))
+
+        (( start < 0 )) && start=0
+
+        end=$(( start + visible ))
+
+        (( end > total )) && end=$total
+
+        start=$(( end - visible ))
+
+        (( start < 0 )) && start=0
+
+        # Redraw menu
+        clear
+        install_show_header
+
+        echo "Step 3"
         echo
-        echo "Aborted."
-        return 1
-    fi
+        echo "Select your country:"
+        echo
 
+        for ((i=start; i<end; i++)); do
+
+            country="${countries[i]}"
+
+            if (( i == selected )); then
+                printf "  \033[7m > %-4s %s \033[0m\n" \
+                    "$country" "${locales[$country]}"
+            else
+                printf "    %-4s %s\n" \
+                    "$country" "${locales[$country]}"
+            fi
+
+        done
+
+        echo
+        echo "  Use UP/DOWN to navigate"
+        echo "  ENTER to select | ESC to cancel"
+
+        # Read keyboard input
+        IFS= read -rsn1 key
+
+        case "$key" in
+
+            $'\x1b')
+                # Read arrow key sequence
+                IFS= read -rsn2 -t 0.1 key || key=""
+
+                case "$key" in
+                    "[A")
+                        (( selected > 0 )) && ((selected--))
+                        ;;
+                    "[B")
+                        (( selected < total - 1 )) && ((selected++))
+                        ;;
+                    "")
+                        echo
+                        echo "Aborted."
+                        return 1
+                        ;;
+                esac
+                ;;
+
+            "")
+                # ENTER
+                break
+                ;;
+
+        esac
+
+    done
+
+    country="${countries[selected]}"
     language="${locales[$country]}"
 
     echo
