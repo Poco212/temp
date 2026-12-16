@@ -279,16 +279,6 @@ install_partisi_list() {
     init_gpt=""
 
     clear
-    echo "Displays a list of partitions available on your system."
-    echo
-
-    lsblk -o NAME,FSTYPE,SIZE,MOUNTPOINTS
-
-    echo
-    echo "======================================"
-    echo "Available Free Space"
-    echo "======================================"
-    echo
 
     mapfile -t disks < <(
         lsblk -dnpo NAME,TYPE |
@@ -318,7 +308,7 @@ install_partisi_list() {
     while true; do
 
         clear
-        install_show_header
+        
 
         echo "Select free space:"
         echo
@@ -328,7 +318,6 @@ install_partisi_list() {
         for entry in "${entries[@]}"; do
 
             IFS='|' read -r disk start end size init_gpt <<< "$entry"
-
             if (( i == selected )); then
                 printf "> %s | Start: %s MiB | End: %s MiB | Size: %s MiB\n" \
                     "$disk" "$start" "$end" "$size"
@@ -348,11 +337,6 @@ install_partisi_list() {
         else
             printf "  Yes, install     [No, change it]\n"
         fi
-
-        echo
-        echo "Use UP/DOWN to select free space."
-        echo "Use LEFT/RIGHT to select action."
-        echo "Press ENTER to confirm."
 
         IFS= read -rsn1 key
 
