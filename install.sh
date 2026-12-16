@@ -196,7 +196,7 @@ echo "Creating root partition..."
 
 install_partisi_list () {
 clear
-install_show_header
+
 entries=()
 disks=()
 disk=""
@@ -232,7 +232,7 @@ tput civis 2>/dev/null || true
 
 while true; do
     clear
-    
+    install_show_header
     echo "Select free space:"
     echo
     i=0
