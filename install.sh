@@ -11,7 +11,8 @@ get_free_space() {
     local disk="$1"
     local table_type
 
-    table_type=$(parted -m -s "$disk" print 2>/dev/null | awk -F: 'NR==2 {print $6}' | tr -d ';')
+    table_type=$(parted -m -s "$disk" print 2>/dev/null |
+        awk -F: 'NR==2 {print $6}' | tr -d ';')
 
     # Blank disk: treat the whole disk as free space
     if [[ "$table_type" == "unknown" || -z "$table_type" ]]; then
@@ -21,8 +22,8 @@ get_free_space() {
         size_bytes=$(lsblk -bdno SIZE "$disk" | head -n1)
         size_mib=$((size_bytes / 1024 / 1024))
 
-        if (( size_mib > 0 )); then
-            echo "$disk|1|$size_mib|$size_mib|1"
+        if (( size_mib > 1025 )); then
+            echo "$disk|1|$size_mib|$((size_mib - 1))|1"
         fi
 
         return
@@ -66,6 +67,26 @@ detect_boot_mode() {
 }
 
 # ======================================
+# GET NEXT AVAILABLE PARTITION NUMBER
+# ======================================
+
+get_next_partition_number() {
+    local disk="$1"
+
+    parted -m -s "$disk" print |
+        awk -F: '
+            NR > 2 && $1 ~ /^[0-9]+$/ {
+                used[$1]=1
+            }
+            END {
+                i=1
+                while (used[i]) i++
+                print i
+            }
+        '
+}
+
+# ======================================
 # PARTITION DISK
 # ======================================
 
@@ -77,9 +98,8 @@ partition_disk() {
 
     local BOOT_SIZE
     local BOOT_END
+    local SAFE_END
     local ROOT_START
-    local TABLE_TYPE
-    local LAST_PART
     local BOOT_PART_NUM
 
     echo
@@ -88,28 +108,45 @@ partition_disk() {
     echo "Mode: $BOOT_MODE"
     echo
 
-    # Create GPT only for blank disks
+    # ======================================
+    # CREATE GPT IF DISK IS BLANK
+    # ======================================
+
     if [[ "$INIT_GPT" == "1" ]]; then
+        echo "Creating GPT partition table..."
+
         parted -s "$DISK" mklabel gpt
     else
+        local TABLE_TYPE
+
         TABLE_TYPE=$(parted -m -s "$DISK" print 2>/dev/null |
             awk -F: 'NR==2 {print $6}' | tr -d ';')
 
         if [[ "$TABLE_TYPE" != "gpt" ]]; then
             echo "Error: Existing disk must use GPT."
-            echo "Partitioning cancelled."
             return 1
         fi
     fi
 
-    # Determine partition sizes
+    # ======================================
+    # PARTITION SIZE
+    # ======================================
+
     if [[ "$BOOT_MODE" == "UEFI" ]]; then
         BOOT_SIZE=1024
     else
         BOOT_SIZE=2
     fi
 
-    # Calculate partition boundaries
+    # Leave 1 MiB before the end of free space
+    SAFE_END=$(awk -v e="$END" '
+        BEGIN {
+            gsub(/MiB/, "", e)
+            printf "%.3f", e-1
+        }
+    ')
+
+    # Calculate boot partition end
     BOOT_END=$(awk -v s="$START" -v b="$BOOT_SIZE" '
         BEGIN {
             gsub(/MiB/, "", s)
@@ -120,7 +157,7 @@ partition_disk() {
     ROOT_START="$BOOT_END"
 
     # Check available space
-    if ! awk -v s="$START" -v e="$END" -v b="$BOOT_SIZE" '
+    if ! awk -v s="$START" -v e="$SAFE_END" -v b="$BOOT_SIZE" '
         BEGIN {
             gsub(/MiB/, "", s)
             gsub(/MiB/, "", e)
@@ -131,15 +168,11 @@ partition_disk() {
         return 1
     fi
 
-    # Get last existing partition number
-    LAST_PART=$(parted -m -s "$DISK" print |
-        awk -F: '$1 ~ /^[0-9]+$/ {
-            if ($1 > max) max=$1
-        } END {
-            print max+0
-        }')
+    # ======================================
+    # GET PARTITION NUMBER
+    # ======================================
 
-    BOOT_PART_NUM=$((LAST_PART + 1))
+    BOOT_PART_NUM=$(get_next_partition_number "$DISK")
 
     # ======================================
     # UEFI PARTITIONING
@@ -152,7 +185,8 @@ partition_disk() {
         parted -s "$DISK" \
             mkpart ESP fat32 "${START}MiB" "${BOOT_END}MiB"
 
-        parted -s "$DISK" set "$BOOT_PART_NUM" esp on
+        parted -s "$DISK" \
+            set "$BOOT_PART_NUM" esp on
 
     # ======================================
     # LEGACY BIOS PARTITIONING
@@ -165,7 +199,8 @@ partition_disk() {
         parted -s "$DISK" \
             mkpart BIOSGRUB "${START}MiB" "${BOOT_END}MiB"
 
-        parted -s "$DISK" set "$BOOT_PART_NUM" bios_grub on
+        parted -s "$DISK" \
+            set "$BOOT_PART_NUM" bios_grub on
 
     fi
 
@@ -176,14 +211,20 @@ partition_disk() {
     echo "Creating ROOT partition..."
 
     parted -s "$DISK" \
-        mkpart primary ext4 "${ROOT_START}MiB" "${END}MiB"
+        mkpart primary ext4 "${ROOT_START}MiB" "${SAFE_END}MiB"
 
-    # Update partition table
+    # ======================================
+    # UPDATE PARTITION TABLE
+    # ======================================
+
     partprobe "$DISK"
     udevadm settle
 
     echo
-    echo "Partitioning completed!"
+    echo "======================================"
+    echo "PARTITIONING COMPLETED!"
+    echo "======================================"
+
     echo
     echo "Partition layout:"
     lsblk "$DISK"
