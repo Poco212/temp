@@ -904,10 +904,8 @@ install_partisi_root
 }
 
 install_show_header() {
-    echo -e "======================================================================"
-    echo -e "                        RADOVA INSTALLER                           "
-    echo -e "======================================================================"
-    echo
+cat testing.txt
+echo
 }
 
 install () {
