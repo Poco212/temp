@@ -904,7 +904,7 @@ install_partisi_root
 }
 
 install_show_header() {
-cat testing.txt
+cat installer-asciiart.txt
 echo
 }
 
